@@ -119,14 +119,24 @@ def fetch_eth_balance(address: str) -> float:
 # Step 2: Compute all 39 model features from raw transaction data
 # ---------------------------------------------------------------------------
 
-def _avg_min_between(txs: list) -> float:
-    """Average time in minutes between consecutive transactions."""
+_DORMANCY_GAP_MINS = 129600.0  # 90 days in minutes
+
+
+def _active_intervals_min(txs: list) -> list[float]:
+    """Return consecutive inter-transaction gaps (in mins), filtering out >90-day dormancy gaps when active gaps exist."""
     timestamps = sorted(int(tx["timeStamp"]) for tx in txs)
     if len(timestamps) < 2:
-        return 0.0
+        return []
     diffs = [(timestamps[i + 1] - timestamps[i]) / 60.0
              for i in range(len(timestamps) - 1)]
-    return float(np.mean(diffs))
+    active = [d for d in diffs if d <= _DORMANCY_GAP_MINS]
+    return active if active else diffs
+
+
+def _avg_min_between(txs: list) -> float:
+    """Average time in minutes between consecutive active transactions."""
+    intervals = _active_intervals_min(txs)
+    return float(np.mean(intervals)) if intervals else 0.0
 
 
 def _safe_min(vals):
@@ -194,11 +204,8 @@ def compute_features(address: str,
     avg_min_sent = _avg_min_between(sent_txs)
     avg_min_recv = _avg_min_between(recv_txs)
 
-    if normal_txs:
-        ts_all = sorted(int(tx["timeStamp"]) for tx in normal_txs)
-        time_diff_first_last = (ts_all[-1] - ts_all[0]) / 60.0
-    else:
-        time_diff_first_last = 0.0
+    active_intervals = _active_intervals_min(normal_txs)
+    time_diff_first_last = float(sum(active_intervals)) if active_intervals else 0.0
 
     # ------------------------------------------------------------------ #
     # ETH value features (convert Wei -> ETH)
@@ -373,7 +380,7 @@ def compute_features(address: str,
         "eth_velocity":       total_eth_sent / (total_eth_recv + 1e-9),
         "balance_retention":  balance / (total_eth_recv + 1e-9),
         "recv_concentration": unique_recv_from / (recv_count + 1),
-        "erc20_engagement":   (erc20_total if not np.isnan(erc20_total) else 0) / (total_txs + 1),
+        "erc20_engagement":   erc20_total / (total_txs + 1) if not np.isnan(erc20_total) else np.nan,
     }
 
 
