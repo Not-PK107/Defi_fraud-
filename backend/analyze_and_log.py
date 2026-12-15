@@ -106,16 +106,19 @@ def analyze_and_log(address: str) -> dict:
 
     # -- SHAP explainability -----------------------------------------------
     try:
-        _MODEL_DIR = _PROJECT_ROOT / "notebooks" / "models"
-        feature_columns = joblib.load(_MODEL_DIR / "feature_columns.pkl")
-        imputer = joblib.load(_MODEL_DIR / "median_imputer.pkl")
-        raw_df = pd.DataFrame([features])
-        raw_df.columns = raw_df.columns.str.strip()
-        processed_df = raw_df.reindex(columns=feature_columns)
-        processed_df = pd.DataFrame(
-            imputer.transform(processed_df), columns=feature_columns
-        )
-        result["shap_explanation"] = explain_with_shap(processed_df)
+        processed_df = result.get("_processed_input")
+        model_used = result.get("model_used", "full_50_feature")
+        if processed_df is None:
+            _MODEL_DIR = _PROJECT_ROOT / "notebooks" / "models"
+            feature_columns = joblib.load(_MODEL_DIR / "feature_columns.pkl")
+            imputer = joblib.load(_MODEL_DIR / "median_imputer.pkl")
+            raw_df = pd.DataFrame([features])
+            raw_df.columns = raw_df.columns.str.strip()
+            processed_df = pd.DataFrame(
+                imputer.transform(raw_df.reindex(columns=feature_columns)),
+                columns=feature_columns,
+            )
+        result["shap_explanation"] = explain_with_shap(processed_df, model_used=model_used)
     except Exception as e:
         result["shap_explanation"] = [{"feature": "SHAP error", "display": str(e),
                                        "direction": "", "shap_value": 0.0}]

@@ -300,30 +300,31 @@ def compute_features(address: str,
         erc20_uniq_recv_token = len({tx.get("tokenSymbol", "") for tx in erc20_recv})
 
     else:
-        # No ERC20 activity — use NaN so the imputer fills with training medians
-        erc20_total = np.nan
-        erc20_total_recv = np.nan
-        erc20_total_sent = np.nan
-        erc20_total_sent_contract = np.nan
-        erc20_uniq_sent_addr = np.nan
-        erc20_uniq_recv_addr = np.nan
-        erc20_uniq_sent_addr1 = np.nan
-        erc20_uniq_recv_contract_addr = np.nan
-        erc20_min_val_rec = np.nan
-        erc20_max_val_rec = np.nan
-        erc20_avg_val_rec = np.nan
-        erc20_min_val_sent = np.nan
-        erc20_max_val_sent = np.nan
-        erc20_avg_val_sent = np.nan
-        erc20_min_val_sent_contract = np.nan
-        erc20_max_val_sent_contract = np.nan
-        erc20_avg_val_sent_contract = np.nan
-        erc20_avg_time_sent = np.nan
-        erc20_avg_time_recv = np.nan
-        erc20_avg_time_recv2 = np.nan
-        erc20_avg_time_contract = np.nan
-        erc20_uniq_sent_token = np.nan
-        erc20_uniq_recv_token = np.nan
+        # No ERC20 activity — 0 ERC20 transactions (matches dataset 0.0 for zero-ERC20 wallets;
+        # using NaN here would trigger median imputation that correlates with fraud in training data)
+        erc20_total = 0.0
+        erc20_total_recv = 0.0
+        erc20_total_sent = 0.0
+        erc20_total_sent_contract = 0.0
+        erc20_uniq_sent_addr = 0.0
+        erc20_uniq_recv_addr = 0.0
+        erc20_uniq_sent_addr1 = 0.0
+        erc20_uniq_recv_contract_addr = 0.0
+        erc20_min_val_rec = 0.0
+        erc20_max_val_rec = 0.0
+        erc20_avg_val_rec = 0.0
+        erc20_min_val_sent = 0.0
+        erc20_max_val_sent = 0.0
+        erc20_avg_val_sent = 0.0
+        erc20_min_val_sent_contract = 0.0
+        erc20_max_val_sent_contract = 0.0
+        erc20_avg_val_sent_contract = 0.0
+        erc20_avg_time_sent = 0.0
+        erc20_avg_time_recv = 0.0
+        erc20_avg_time_recv2 = 0.0
+        erc20_avg_time_contract = 0.0
+        erc20_uniq_sent_token = 0.0
+        erc20_uniq_recv_token = 0.0
 
     # ------------------------------------------------------------------ #
     # Assemble the 50-feature dict (39 original + 11 new)
@@ -388,7 +389,11 @@ def compute_features(address: str,
 # Step 3: SHAP Explainability
 # ---------------------------------------------------------------------------
 
-def explain_with_shap(processed_df: pd.DataFrame, top_n: int = 8) -> list:
+def explain_with_shap(
+    processed_df: pd.DataFrame,
+    top_n: int = 8,
+    model_used: str = "full_50_feature",
+) -> list:
     """
     Compute SHAP values for a single preprocessed wallet feature row.
 
@@ -396,14 +401,19 @@ def explain_with_shap(processed_df: pd.DataFrame, top_n: int = 8) -> list:
     ----------
     processed_df : pd.DataFrame  One-row DataFrame (already imputed, in model column order)
     top_n        : int           Number of top features to return
+    model_used   : str           "normal_tx_history" or "full_50_feature"
 
     Returns
     -------
     List of dicts: [{feature, shap_value, direction, display}, ...]
     sorted by absolute SHAP value descending.
     """
-    model = joblib.load(_MODEL_DIR / "fraud_model.pkl")
-    feature_columns = joblib.load(_MODEL_DIR / "feature_columns.pkl")
+    if model_used == "normal_tx_history":
+        model = joblib.load(_MODEL_DIR / "normal_tx_model.pkl")
+        feature_columns = joblib.load(_MODEL_DIR / "normal_tx_feature_columns.pkl")
+    else:
+        model = joblib.load(_MODEL_DIR / "fraud_model.pkl")
+        feature_columns = joblib.load(_MODEL_DIR / "feature_columns.pkl")
 
     # Clean infinity values and cap to float32 max to prevent SHAP DMatrix crashes
     # (Some spam tokens send uint256.max which is ~1e59 and exceeds float32 limits)
@@ -494,16 +504,18 @@ def analyze_wallet(address: str) -> dict:
     # ---- SHAP explainability ------------------------------------------------
     print("Running SHAP explanation...")
     try:
-        # Replicate the same preprocessing done in predictor.py
-        feature_columns = joblib.load(_MODEL_DIR / "feature_columns.pkl")
-        imputer = joblib.load(_MODEL_DIR / "median_imputer.pkl")
-        raw_df = pd.DataFrame([features])
-        raw_df.columns = raw_df.columns.str.strip()
-        processed_df = raw_df.reindex(columns=feature_columns)
-        processed_df = pd.DataFrame(
-            imputer.transform(processed_df), columns=feature_columns
-        )
-        shap_explanation = explain_with_shap(processed_df)
+        processed_df = result.get("_processed_input")
+        model_used = result.get("model_used", "full_50_feature")
+        if processed_df is None:
+            feature_columns = joblib.load(_MODEL_DIR / "feature_columns.pkl")
+            imputer = joblib.load(_MODEL_DIR / "median_imputer.pkl")
+            raw_df = pd.DataFrame([features])
+            raw_df.columns = raw_df.columns.str.strip()
+            processed_df = pd.DataFrame(
+                imputer.transform(raw_df.reindex(columns=feature_columns)),
+                columns=feature_columns,
+            )
+        shap_explanation = explain_with_shap(processed_df, model_used=model_used)
     except Exception as e:
         shap_explanation = [{"feature": "SHAP error", "display": str(e),
                              "direction": "", "shap_value": 0.0}]

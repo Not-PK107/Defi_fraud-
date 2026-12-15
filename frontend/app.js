@@ -335,7 +335,28 @@ async function startAnalysis(address, preloadedSample = null) {
       }
     } catch (err) {
       console.warn("Backend request failed:", err);
-      alert(`Backend analysis failed: ${err.message}\n\nPlease configure your .env file with:\n- ETHERSCAN_API_KEY\n- SEPOLIA_RPC_URL\n- PRIVATE_KEY\n- CONTRACT_ADDRESS\n\nUsing sample data for now.`);
+      const isNetworkError =
+        err.name === "TypeError" ||
+        /load failed|failed to fetch|networkerror/i.test(err.message || "");
+      if (isNetworkError) {
+        STATE.backendAvailable = false;
+        alert(
+          `Backend server is unreachable (${err.message}).\n\n` +
+          `Make sure the Flask server is running:\n` +
+          `  python backend/server.py\n\n` +
+          `Using sample/offline data for now.`
+        );
+      } else {
+        alert(
+          `Backend analysis failed: ${err.message}\n\n` +
+          `If this is a configuration error, check your .env file:\n` +
+          `- ETHERSCAN_API_KEY\n` +
+          `- SEPOLIA_RPC_URL\n` +
+          `- PRIVATE_KEY\n` +
+          `- CONTRACT_ADDRESS\n\n` +
+          `Using sample data for now.`
+        );
+      }
       // Fallback to autonomous analysis
       resultData = null;
     }
