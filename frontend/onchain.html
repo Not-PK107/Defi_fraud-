@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>On-Chain FraudLogger &amp; Batch Audit | Aegis</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="enhanced-styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
+  <meta name="theme-color" content="#2563eb">
+</head>
+<body data-page="onchain">
+
+  <div class="top-backdrop-zone">
+    <header class="header-nav">
+      <div class="container nav-wrapper">
+        <a href="index.html" class="brand-crest" data-nav-preserve>
+          <div class="crest-icon-box">◈</div>
+          <div class="brand-text">
+            <h1>Aegis</h1>
+            <span>Wallet Risk Intelligence</span>
+          </div>
+        </a>
+
+        <nav class="main-nav-links" aria-label="Primary Views">
+          <a href="index.html" class="nav-link-tab" data-nav="scanner" data-nav-preserve>Scanner</a>
+          <a href="forensics.html" class="nav-link-tab" data-nav="forensics" data-nav-preserve>SHAP &amp; Features</a>
+          <a href="sandbox.html" class="nav-link-tab" data-nav="sandbox" data-nav-preserve>What-If Lab</a>
+          <a href="onchain.html" class="nav-link-tab active" data-nav="onchain" data-nav-preserve>On-Chain &amp; Batch</a>
+        </nav>
+
+        <div class="nav-meta">
+          <div class="network-badge">
+            <span class="pulse-dot" id="apiStatusDot"></span>
+            <span>Sepolia Testnet &amp; AI Engine</span>
+          </div>
+          <div class="nav-actions">
+            <button class="btn-icon" id="compareBtn" title="Compare Wallets Side-by-Side">⚖</button>
+            <button class="btn-icon" id="themeToggleBtn" title="Toggle Theme">🌙</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="subpage-header">
+        <div class="subpage-banner">
+          <div class="subpage-title-block">
+            <h2>On-Chain FraudLogger &amp; Batch Audit</h2>
+            <p>Immutable Sepolia <code style="font-family:var(--font-mono);">FraudLogger.sol</code> threat feed, session telemetry analytics, and CSV batch wallet scanner.</p>
+          </div>
+          <div class="active-wallet-bar">
+            <a href="index.html" class="btn-classic-outline" data-nav-preserve>← Back to Scanner</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Analytics Dashboard & Bulk Audit Grid -->
+      <section style="display:grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.75rem;" class="onchain-tools-grid">
+        <!-- Session Analytics Card -->
+        <div class="card-classic">
+          <div class="card-header-classic">
+            <h2><span>📊</span> Session Telemetry Analytics</h2>
+            <span class="card-badge">Local Audit History</span>
+          </div>
+          <div class="analytics-grid" style="margin-bottom:1.25rem;">
+            <div class="analytics-card">
+              <div class="analytics-metric">
+                <span class="metric-value" id="inlineTotalScansMetric">0</span>
+                <span class="metric-label">Total Scans</span>
+              </div>
+            </div>
+            <div class="analytics-card">
+              <div class="analytics-metric">
+                <span class="metric-value" id="inlineHighRiskMetric">0</span>
+                <span class="metric-label">High Risk Found</span>
+              </div>
+            </div>
+            <div class="analytics-card">
+              <div class="analytics-metric">
+                <span class="metric-value" id="inlineAverageScoreMetric">0.0</span>
+                <span class="metric-label">Average Score</span>
+              </div>
+            </div>
+            <div class="analytics-card">
+              <div class="analytics-metric">
+                <span class="metric-value" id="inlineRiskRateMetric">0%</span>
+                <span class="metric-label">Risk Rate</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="recent-scans-section">
+            <h3>Recent Scans</h3>
+            <div class="recent-scans-list" id="inlineRecentScansList" style="max-height:175px;"></div>
+          </div>
+
+          <div class="analytics-actions" style="margin-top:1.15rem; justify-content:flex-start;">
+            <button class="btn-classic-outline" onclick="analyticsManager.exportData()">📄 Export JSON</button>
+            <button class="btn-classic-outline" onclick="analyticsManager.clearData()">🗑️ Clear History</button>
+          </div>
+        </div>
+
+        <!-- Bulk Wallet Audit Card -->
+        <div class="card-classic">
+          <div class="card-header-classic">
+            <h2><span>📋</span> Bulk Wallet Batch Scanner</h2>
+            <span class="card-badge">CSV Export</span>
+          </div>
+          <div class="bulk-analysis-content" style="gap:1rem;">
+            <textarea
+              id="inlineBulkAddressList"
+              placeholder="Enter Ethereum wallet addresses (0x...), one per line..."
+              class="bulk-address-input"
+              style="min-height:165px;"
+              rows="7"
+            ></textarea>
+            <div class="bulk-controls" style="justify-content:flex-start;">
+              <button class="btn-classic-primary" id="inlineBulkRunBtn">
+                <span>Analyze All Wallets</span>
+                <span>→</span>
+              </button>
+            </div>
+            <div id="inlineBulkResults" class="bulk-results"></div>
+          </div>
+        </div>
+      </section>
+
+      <hr class="section-divider">
+
+      <!-- On-Chain FraudLogger Feed -->
+      <section class="blockchain-section">
+        <div class="card-classic">
+          <div class="card-header-classic">
+            <h2><span>⛓</span> On-Chain FraudLogger Feed</h2>
+            <span class="card-badge violet">FraudLogger.sol · Sepolia</span>
+          </div>
+          <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1.1rem;">
+            Immutable Ethereum Sepolia ledger of wallets exceeding the Risk Index (&gt;70) logged on-chain via <code style="font-family:var(--font-mono); color:var(--violet-text);">FraudLogger.sol</code>.
+          </p>
+
+          <div class="terminal-ledger-shell">
+            <div class="terminal-ledger-bar">
+              <span class="terminal-title">FraudLogger.sol · Sepolia Ledger</span>
+              <span class="terminal-live-tag">
+                <span class="pulse-dot-violet" style="width:6px; height:6px;"></span>
+                <span>LIVE FEED</span>
+              </span>
+            </div>
+            <div class="onchain-table-card">
+              <table class="classic-table">
+                <thead>
+                  <tr>
+                    <th>Wallet Address</th>
+                    <th>Risk Score</th>
+                    <th>Classification</th>
+                    <th>Timestamp</th>
+                    <th>Sepolia Tx</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="onChainTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: SIDE-BY-SIDE WALLET COMPARISON -->
+  <div class="modal-backdrop" id="compareModal">
+    <div class="modal-dialog" style="max-width:800px;">
+      <button class="modal-close-btn" id="closeCompareModalBtn">✕</button>
+      <div class="card-header-classic">
+        <h2><span>⚖</span> Side-by-Side Forensic Comparison</h2>
+        <span class="card-badge">Fraud vs. Verified Clean</span>
+      </div>
+      <div id="compareContent" style="margin-top:1rem;"></div>
+    </div>
+  </div>
+
+  <footer class="footer-classic">
+    <div class="container footer-content">
+      <div class="footer-crest">◈ Aegis · Wallet Risk Intelligence</div>
+      <p>Sepolia <code style="font-family:var(--font-mono);">FraudLogger.sol</code> Registry &amp; Batch Forensic Auditing.</p>
+    </div>
+  </footer>
+
+  <script src="sample_data.js"></script>
+  <script src="app.js"></script>
+  <script src="enhanced-features.js"></script>
+</body>
+</html>

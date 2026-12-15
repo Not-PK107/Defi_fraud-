@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SHAP &amp; Feature Ledger | Aegis</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="enhanced-styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
+  <meta name="theme-color" content="#2563eb">
+</head>
+<body data-page="forensics">
+
+  <div class="top-backdrop-zone">
+    <header class="header-nav">
+      <div class="container nav-wrapper">
+        <a href="index.html" class="brand-crest" data-nav-preserve>
+          <div class="crest-icon-box">◈</div>
+          <div class="brand-text">
+            <h1>Aegis</h1>
+            <span>Wallet Risk Intelligence</span>
+          </div>
+        </a>
+
+        <nav class="main-nav-links" aria-label="Primary Views">
+          <a href="index.html" class="nav-link-tab" data-nav="scanner" data-nav-preserve>Scanner</a>
+          <a href="forensics.html" class="nav-link-tab active" data-nav="forensics" data-nav-preserve>SHAP &amp; Features</a>
+          <a href="sandbox.html" class="nav-link-tab" data-nav="sandbox" data-nav-preserve>What-If Lab</a>
+          <a href="onchain.html" class="nav-link-tab" data-nav="onchain" data-nav-preserve>On-Chain &amp; Batch</a>
+        </nav>
+
+        <div class="nav-meta">
+          <div class="network-badge">
+            <span class="pulse-dot" id="apiStatusDot"></span>
+            <span>Sepolia Testnet &amp; AI Engine</span>
+          </div>
+          <div class="nav-actions">
+            <button class="btn-icon" id="compareBtn" title="Compare Wallets Side-by-Side">⚖</button>
+            <button class="btn-icon" id="themeToggleBtn" title="Toggle Theme">🌙</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="subpage-header">
+        <div class="subpage-banner">
+          <div class="subpage-title-block">
+            <h2>SHAP Explainability &amp; 39-Feature Ledger</h2>
+            <p>Deep-dive mathematical feature attribution from <code style="font-family:var(--font-mono);">explain_with_shap</code> and raw behavioral telemetry.</p>
+          </div>
+          <div class="active-wallet-bar">
+            <div class="wallet-pill-readonly" id="activeWalletPill">
+              <span style="color:var(--text-muted);">WALLET:</span>
+              <span id="activeWalletDisplay">No active scan</span>
+            </div>
+            <a href="index.html" class="btn-classic-outline" data-nav-preserve>← Back to Scanner</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Empty / Quick-Load State if no wallet scanned yet -->
+      <section class="empty-state-card" id="forensicsEmptyState" style="display:none;">
+        <h3 style="font-family:var(--font-display); margin-bottom:0.5rem;">No Wallet Selected Yet</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1.15rem;">
+          Scan a wallet on the Scanner page or pick a curated profile below to inspect its SHAP waterfall and 39 behavioral features.
+        </p>
+        <div id="sampleChipsContainer" style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:center;"></div>
+      </section>
+
+      <!-- Explainable AI (SHAP) Diverging Waterfall / Bar Chart -->
+      <section class="shap-section" id="forensicsShapSection">
+        <div class="card-classic">
+          <div class="card-header-classic">
+            <h2><span>🔬</span> Explainable AI (SHAP Waterfall)</h2>
+            <span class="card-badge">Diverging Feature Impact</span>
+          </div>
+          <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;">
+            SHAP (SHapley Additive exPlanations) quantifies how each on-chain feature shifts the XGBoost prediction toward fraud (right) or legitimacy (left).
+          </p>
+          <div class="shap-waterfall-legend">
+            <span class="shap-legend-left">
+              <span class="shap-legend-swatch emerald"></span>
+              ◀ Reduces Risk (#10B981)
+            </span>
+            <span class="shap-legend-center">0.00 Baseline</span>
+            <span class="shap-legend-right">
+              Increases Fraud Probability (#EF4444) ▶
+              <span class="shap-legend-swatch crimson"></span>
+            </span>
+          </div>
+          <div class="shap-waterfall-list" id="shapGrid"></div>
+        </div>
+      </section>
+
+      <!-- 39-Feature Forensic Ledger (Tabbed + Searchable + Tooltips) -->
+      <section class="ledger-section" id="forensicsLedgerSection">
+        <div class="card-classic">
+          <div class="card-header-classic">
+            <h2><span>📖</span> 39-Feature Forensic Ledger</h2>
+            <span class="card-badge">Engineered Feature Set</span>
+          </div>
+
+          <div class="ledger-controls">
+            <div class="ledger-tabs" id="ledgerTabsContainer"></div>
+            <div class="ledger-search-box">
+              <span class="ledger-search-icon">🔍</span>
+              <input type="text" id="ledgerSearchInput" class="ledger-search-input" placeholder="Search feature metrics...">
+            </div>
+          </div>
+
+          <div class="ledger-grid" id="ledgerGrid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: SIDE-BY-SIDE WALLET COMPARISON -->
+  <div class="modal-backdrop" id="compareModal">
+    <div class="modal-dialog" style="max-width:800px;">
+      <button class="modal-close-btn" id="closeCompareModalBtn">✕</button>
+      <div class="card-header-classic">
+        <h2><span>⚖</span> Side-by-Side Forensic Comparison</h2>
+        <span class="card-badge">Fraud vs. Verified Clean</span>
+      </div>
+      <div id="compareContent" style="margin-top:1rem;"></div>
+    </div>
+  </div>
+
+  <footer class="footer-classic">
+    <div class="container footer-content">
+      <div class="footer-crest">◈ Aegis · Wallet Risk Intelligence</div>
+      <p>SHAP Explainability &amp; 39-Feature Behavioral Telemetry.</p>
+    </div>
+  </footer>
+
+  <script src="sample_data.js"></script>
+  <script src="app.js"></script>
+  <script src="enhanced-features.js"></script>
+</body>
+</html>

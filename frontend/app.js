@@ -6,21 +6,25 @@
 
 // Global State
 const STATE = {
+  page: "scanner",
   currentWallet: null,
   currentAnalysis: null,
   activeLedgerTab: "all",
   activeSearchQuery: "",
-  apiEndpoint: "http://localhost:5000",
+  apiEndpoint: window.location.origin.startsWith("http") ? window.location.origin : "http://localhost:5000",
   backendAvailable: false,
-  theme: localStorage.getItem("defi_theme") || "dark",
+  theme: localStorage.getItem("aegis_theme") || "light",
   scanHistory: JSON.parse(localStorage.getItem("defi_scan_history") || "[]")
 };
+
+const EXTERNAL_LINK_SVG = `<svg class="ext-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`;
 
 // DOM Elements
 const DOM = {};
 
 // Initialize on DOM ready
 document.addEventListener("DOMContentLoaded", () => {
+  STATE.page = (document.body && document.body.dataset.page) || "scanner";
   initDOMReferences();
   initTheme();
   initSampleChips();
@@ -28,6 +32,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initSandboxSliders();
   initOnChainTable();
   initEventListeners();
+  hydrateActiveWalletState();
   checkBackendHealth();
 });
 
@@ -44,6 +49,7 @@ function initDOMReferences() {
   DOM.resultsContainer = document.getElementById("resultsContainer");
   
   // Verdict Elements
+  DOM.gaugeAmbientGlow = document.getElementById("gaugeAmbientGlow");
   DOM.gaugeMeterArc = document.getElementById("gaugeMeterArc");
   DOM.gaugeScoreValue = document.getElementById("gaugeScoreValue");
   DOM.statusSeal = document.getElementById("statusSeal");
@@ -102,15 +108,122 @@ function initTheme() {
 function updateThemeIcon() {
   if (DOM.themeToggleBtn) {
     DOM.themeToggleBtn.innerHTML = STATE.theme === "light" ? "🌙" : "☀️";
-    DOM.themeToggleBtn.title = STATE.theme === "light" ? "Switch to Dark Classic" : "Switch to Light Classic";
+    DOM.themeToggleBtn.title = STATE.theme === "light" ? "Switch to Dark Slate" : "Switch to Alabaster Light";
   }
 }
 
 function toggleTheme() {
   STATE.theme = STATE.theme === "light" ? "dark" : "light";
-  localStorage.setItem("defi_theme", STATE.theme);
+  localStorage.setItem("aegis_theme", STATE.theme);
   document.documentElement.setAttribute("data-theme", STATE.theme);
   updateThemeIcon();
+}
+
+function syncNavWalletLinks(address) {
+  if (!address) return;
+  document.querySelectorAll("[data-nav-preserve]").forEach((link) => {
+    const base = link.getAttribute("href").split("?")[0];
+    link.setAttribute("href", `${base}?wallet=${encodeURIComponent(address)}`);
+  });
+}
+
+function saveActiveAnalysis(analysis) {
+  if (!analysis || !analysis.wallet) return;
+  STATE.currentWallet = analysis.wallet;
+  STATE.currentAnalysis = analysis;
+  try {
+    localStorage.setItem("defi_active_wallet", analysis.wallet);
+    localStorage.setItem("defi_active_analysis", JSON.stringify(analysis));
+  } catch (e) {
+    console.warn("Could not persist active analysis:", e);
+  }
+  syncNavWalletLinks(analysis.wallet);
+}
+
+function buildSampleAnalysis(sample) {
+  return {
+    wallet: sample.address,
+    prediction: sample.expectedRisk === "HIGH" ? "FRAUD" : "LEGITIMATE",
+    fraud_probability: sample.expectedScore / 100,
+    risk_score: sample.expectedScore,
+    risk_level: sample.expectedRisk,
+    recommendation:
+      sample.expectedRisk === "HIGH"
+        ? "AVOID TRANSACTION"
+        : sample.expectedRisk === "MEDIUM"
+        ? "PROCEED WITH CAUTION"
+        : "PROCEED",
+    features_used: sample.features,
+    shap_explanation: sample.shap,
+    blockchain: sample.blockchain
+  };
+}
+
+function applyForensicsState() {
+  const emptyCard = document.getElementById("forensicsEmptyState");
+  const shapSection = document.getElementById("forensicsShapSection");
+  const ledgerSection = document.getElementById("forensicsLedgerSection");
+  const activeAddrDisplay = document.getElementById("activeWalletDisplay");
+
+  if (STATE.currentAnalysis) {
+    if (emptyCard) emptyCard.style.display = "none";
+    if (shapSection) shapSection.style.display = "block";
+    if (ledgerSection) ledgerSection.style.display = "block";
+    if (activeAddrDisplay) {
+      activeAddrDisplay.textContent = truncate(STATE.currentWallet, 20);
+      activeAddrDisplay.title = STATE.currentWallet;
+    }
+    renderShapExplanations(STATE.currentAnalysis.shap_explanation);
+    renderLedgerFeatures();
+  } else {
+    if (emptyCard) emptyCard.style.display = "block";
+    if (shapSection) shapSection.style.display = "none";
+    if (ledgerSection) ledgerSection.style.display = "none";
+  }
+}
+
+function hydrateActiveWalletState() {
+  const params = new URLSearchParams(window.location.search);
+  const urlWallet = params.get("wallet");
+  let storedAnalysis = null;
+  try {
+    const raw = localStorage.getItem("defi_active_analysis");
+    if (raw) storedAnalysis = JSON.parse(raw);
+  } catch {}
+
+  const targetWallet = urlWallet || localStorage.getItem("defi_active_wallet") || (storedAnalysis && storedAnalysis.wallet);
+
+  if (storedAnalysis && targetWallet && storedAnalysis.wallet.toLowerCase() === targetWallet.toLowerCase()) {
+    STATE.currentWallet = storedAnalysis.wallet;
+    STATE.currentAnalysis = storedAnalysis;
+    syncNavWalletLinks(storedAnalysis.wallet);
+  } else if (targetWallet && window.SAMPLE_WALLETS) {
+    const sampleMatch = window.SAMPLE_WALLETS.find((s) => s.address.toLowerCase() === targetWallet.toLowerCase());
+    if (sampleMatch) {
+      saveActiveAnalysis(buildSampleAnalysis(sampleMatch));
+    }
+  }
+
+  const activeAddrDisplay = document.getElementById("activeWalletDisplay");
+  if (activeAddrDisplay && STATE.currentWallet) {
+    activeAddrDisplay.textContent = truncate(STATE.currentWallet, 20);
+    activeAddrDisplay.title = STATE.currentWallet;
+  }
+
+  if (STATE.page === "scanner" && STATE.currentAnalysis) {
+    if (DOM.walletInput) {
+      DOM.walletInput.value = STATE.currentWallet;
+      if (DOM.clearInputBtn) DOM.clearInputBtn.style.display = "block";
+    }
+    if (DOM.resultsContainer) {
+      DOM.resultsContainer.style.display = "block";
+      renderAnalysisResults(STATE.currentAnalysis, { skipScroll: true });
+    }
+  } else if (STATE.page === "forensics") {
+    applyForensicsState();
+  } else if (STATE.page === "sandbox" && STATE.currentAnalysis) {
+    populateSandboxFromAnalysis(STATE.currentAnalysis);
+  }
 }
 
 /**
@@ -164,8 +277,15 @@ function initSampleChips() {
       <span>${sample.label}</span>
     `;
     chip.addEventListener("click", () => {
-      DOM.walletInput.value = sample.address;
-      DOM.clearInputBtn.style.display = "block";
+      if (STATE.page === "forensics") {
+        saveActiveAnalysis(buildSampleAnalysis(sample));
+        applyForensicsState();
+        return;
+      }
+      if (DOM.walletInput) {
+        DOM.walletInput.value = sample.address;
+        if (DOM.clearInputBtn) DOM.clearInputBtn.style.display = "block";
+      }
       startAnalysis(sample.address, sample);
     });
     container.appendChild(chip);
@@ -247,6 +367,26 @@ function initEventListeners() {
     DOM.closeCompareModalBtn.addEventListener("click", closeCompareModal);
   }
 
+  const openCompareInlineBtn = document.getElementById("openCompareInlineBtn");
+  if (openCompareInlineBtn) {
+    openCompareInlineBtn.addEventListener("click", openCompareModal);
+  }
+  const sandboxResetBtn = document.getElementById("sandboxResetBtn");
+  if (sandboxResetBtn) {
+    sandboxResetBtn.addEventListener("click", () => {
+      if (STATE.currentAnalysis) {
+        populateSandboxFromAnalysis(STATE.currentAnalysis);
+      } else if (DOM.simSentTxs) {
+        DOM.simSentTxs.value = 150;
+        DOM.simLifespan.value = 340;
+        DOM.simInterval.value = 2.5;
+        DOM.simBalance.value = 1.08;
+        DOM.simErc20Missing.checked = true;
+        DOM.simSentTxs.dispatchEvent(new Event("input"));
+      }
+    });
+  }
+
   // Close modals on backdrop click
   window.addEventListener("click", (e) => {
     if (e.target === DOM.certModal) closeCertificateModal();
@@ -304,22 +444,7 @@ async function startAnalysis(address, preloadedSample = null) {
   let resultData = null;
 
   if (preloadedSample) {
-    resultData = {
-      wallet: cleanAddr,
-      prediction: preloadedSample.expectedRisk === "HIGH" ? "FRAUD" : "LEGITIMATE",
-      fraud_probability: preloadedSample.expectedScore / 100,
-      risk_score: preloadedSample.expectedScore,
-      risk_level: preloadedSample.expectedRisk,
-      recommendation:
-        preloadedSample.expectedRisk === "HIGH"
-          ? "AVOID TRANSACTION"
-          : preloadedSample.expectedRisk === "MEDIUM"
-          ? "PROCEED WITH CAUTION"
-          : "PROCEED",
-      features_used: preloadedSample.features,
-      shap_explanation: preloadedSample.shap,
-      blockchain: preloadedSample.blockchain
-    };
+    resultData = buildSampleAnalysis(preloadedSample);
   } else if (STATE.backendAvailable) {
     try {
       const res = await fetch(`${STATE.apiEndpoint}/api/analyze`, {
@@ -367,13 +492,13 @@ async function startAnalysis(address, preloadedSample = null) {
     resultData = generateAutonomousAnalysis(cleanAddr);
   }
 
-  STATE.currentAnalysis = resultData;
+  saveActiveAnalysis(resultData);
   saveToHistory(resultData);
 
   await delay(200);
-  DOM.scanProgressBox.style.display = "none";
-  DOM.analyzeBtn.disabled = false;
-  DOM.resultsContainer.style.display = "block";
+  if (DOM.scanProgressBox) DOM.scanProgressBox.style.display = "none";
+  if (DOM.analyzeBtn) DOM.analyzeBtn.disabled = false;
+  if (DOM.resultsContainer) DOM.resultsContainer.style.display = "block";
 
   renderAnalysisResults(resultData);
 }
@@ -437,23 +562,26 @@ function generateAutonomousAnalysis(address) {
 /**
  * Render Complete Results to the UI
  */
-function renderAnalysisResults(data) {
+function renderAnalysisResults(data, options = {}) {
   const score = data.risk_score;
   const isCritical = data.risk_level === "CRITICAL" || (data.blacklist && data.blacklist.is_blacklisted);
   const isHigh = isCritical || data.risk_level === "HIGH";
   const isMed = !isHigh && data.risk_level === "MEDIUM";
 
-  // 1. Tachometer Gauge Arc (Stroke Dashoffset Calculation)
-  // Circumference = 283 (based on r=45 semicircle arc)
+  // 1. Tachometer Gauge Arc (Stroke Dashoffset Calculation) & Radial Risk Glow
   const offset = 283 - (score / 100) * 283;
+  if (DOM.gaugeAmbientGlow) {
+    DOM.gaugeAmbientGlow.classList.remove("risk-high", "risk-medium", "risk-safe");
+    DOM.gaugeAmbientGlow.classList.add(isHigh ? "risk-high" : isMed ? "risk-medium" : "risk-safe");
+  }
   if (DOM.gaugeMeterArc) {
     DOM.gaugeMeterArc.style.strokeDashoffset = offset;
-    DOM.gaugeMeterArc.style.stroke = isHigh ? "#ef4444" : isMed ? "#fbbf24" : "#10b981";
+    DOM.gaugeMeterArc.style.stroke = isHigh ? "#ef4444" : isMed ? "#f59e0b" : "#10b981";
   }
 
   if (DOM.gaugeScoreValue) {
     DOM.gaugeScoreValue.textContent = score.toFixed(1);
-    DOM.gaugeScoreValue.style.color = isHigh ? "#f87171" : isMed ? "#fbbf24" : "#34d399";
+    DOM.gaugeScoreValue.style.color = isHigh ? "#dc2626" : isMed ? "#d97706" : "#059669";
   }
 
   // 2. Verdict Seal Stamp
@@ -479,7 +607,7 @@ function renderAnalysisResults(data) {
   }
   if (DOM.metricRiskLevel) {
     DOM.metricRiskLevel.textContent = data.risk_level;
-    DOM.metricRiskLevel.style.color = isCritical ? "#dc2626" : isHigh ? "#f87171" : isMed ? "#fbbf24" : "#34d399";
+    DOM.metricRiskLevel.style.color = isHigh ? "#dc2626" : isMed ? "#d97706" : "#059669";
   }
   if (DOM.metricRecommendation) {
     DOM.metricRecommendation.textContent = data.recommendation;
@@ -502,31 +630,51 @@ function renderAnalysisResults(data) {
   // 5. Blockchain Record Box
   if (DOM.chainStatusBadge) {
     if (data.blockchain && data.blockchain.transaction_hash) {
-      DOM.chainStatusBadge.innerHTML = `<span style="color:#10b981">● Recorded On-Chain (Sepolia)</span>`;
-      DOM.chainTxHash.innerHTML = `<a href="https://sepolia.etherscan.io/tx/${data.blockchain.transaction_hash}" target="_blank" class="tx-link">${truncate(data.blockchain.transaction_hash, 16)} ↗</a>`;
+      DOM.chainStatusBadge.innerHTML = `<span class="status-pill-violet">LOGGED ON-CHAIN</span>`;
+      DOM.chainTxHash.innerHTML = `<a href="https://sepolia.etherscan.io/tx/${data.blockchain.transaction_hash}" target="_blank" rel="noopener noreferrer" class="tx-link">${truncate(data.blockchain.transaction_hash, 16)} ${EXTERNAL_LINK_SVG}</a>`;
       DOM.chainBlockNum.textContent = `#${data.blockchain.block_number || "6842109"}`;
+      prependOnChainFeedEntry(data);
     } else {
-      DOM.chainStatusBadge.innerHTML = `<span style="color:#8492a6">○ Below Logging Threshold (Score ≤ 70)</span>`;
+      DOM.chainStatusBadge.innerHTML = `<span style="color:#94a3b8; font-family:var(--font-mono); font-size:0.74rem;">○ Below Threshold (Score ≤ 70)</span>`;
       DOM.chainTxHash.textContent = "Not Required (Safe)";
       DOM.chainBlockNum.textContent = "N/A";
     }
   }
 
-  // 6. SHAP Explanations
+  // 6. SHAP Explanations & Ledger (when present on forensics view)
   renderShapExplanations(data.shap_explanation);
-
-  // 7. 39-Feature Ledger
   renderLedgerFeatures();
 
-  // 8. Pre-populate Sandbox Sliders from this wallet
-  populateSandboxFromAnalysis(data);
+  // 7. Pre-populate Sandbox Sliders if present
+  if (DOM.simSentTxs) {
+    populateSandboxFromAnalysis(data);
+  }
 
-  // Smooth scroll into results
-  DOM.resultsContainer.scrollIntoView({ behavior: "smooth", block: "start" });
+  // 8. Update compact deep-dive preview cards on Scanner page
+  const shapSummary = document.getElementById("previewShapSummary");
+  if (shapSummary && data.shap_explanation && data.shap_explanation.length > 0) {
+    shapSummary.textContent = `Top driver: ${data.shap_explanation[0].feature}`;
+  }
+  const sandboxSummary = document.getElementById("previewSandboxSummary");
+  if (sandboxSummary) {
+    sandboxSummary.textContent = `Seeded with ${truncate(data.wallet, 12)}`;
+  }
+  const onchainSummary = document.getElementById("previewOnchainSummary");
+  if (onchainSummary) {
+    onchainSummary.textContent = data.blockchain && data.blockchain.transaction_hash
+      ? `Logged Tx: ${truncate(data.blockchain.transaction_hash, 12)}`
+      : "View Ledger & Batch Scanner";
+  }
+
+  if (!options.skipScroll && DOM.resultsContainer) {
+    DOM.resultsContainer.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 }
 
 /**
- * Render SHAP Explainability Cards
+ * Render SHAP Explainability Diverging Waterfall / Bar Chart
+ * Crimson (#EF4444) extends right for fraud-increasing features;
+ * Emerald (#10B981) extends left for risk-reducing features.
  */
 function renderShapExplanations(shapList) {
   if (!DOM.shapGrid) return;
@@ -537,26 +685,38 @@ function renderShapExplanations(shapList) {
     return;
   }
 
-  shapList.forEach((item) => {
-    const isIncrease = item.direction === "increases_fraud" || item.shap_value > 0;
-    const absVal = Math.abs(item.shap_value);
-    const barWidth = Math.min(100, Math.max(15, absVal * 25));
+  const maxAbs = Math.max(
+    ...shapList.map((item) => Math.abs(Number(item.shap_value) || 0)),
+    0.01
+  );
 
-    const card = document.createElement("div");
-    card.className = "shap-card";
-    card.innerHTML = `
-      <div class="shap-card-header">
-        <span class="shap-feature-name">${item.feature}</span>
+  shapList.forEach((item) => {
+    const rawVal = Number(item.shap_value) || 0;
+    const isIncrease = item.direction === "increases_fraud" || rawVal > 0;
+    const absVal = Math.abs(rawVal);
+    // Scale within 50% half-track from center 0-axis (max 48% so bar stays inside track)
+    const halfWidthPct = Math.min(48, Math.max(6, (absVal / maxAbs) * 48));
+    const signedLabel = `${isIncrease ? "+" : "-"}${absVal.toFixed(2)}`;
+
+    const row = document.createElement("div");
+    row.className = "shap-waterfall-row";
+    row.innerHTML = `
+      <div class="shap-row-info">
+        <span class="shap-feature-name" title="${item.feature}">${item.feature}</span>
+        <p class="shap-explanation-text">${item.display || "Influences machine learning classification confidence."}</p>
+      </div>
+      <div class="shap-diverging-track" aria-label="${isIncrease ? "Increases fraud risk" : "Reduces risk"} by ${absVal.toFixed(2)}">
+        <div class="shap-zero-axis"></div>
+        <div class="shap-diverging-bar ${isIncrease ? "increases" : "decreases"}" style="width: ${halfWidthPct.toFixed(1)}%"></div>
+      </div>
+      <div class="shap-row-metrics">
+        <span class="shap-value-chip ${isIncrease ? "increases" : "decreases"}">${signedLabel}</span>
         <span class="shap-direction-badge ${isIncrease ? "increases" : "decreases"}">
-          ${isIncrease ? "▲ Increases Fraud Risk" : "▼ Lowers Risk (Legitimate)"}
+          ${isIncrease ? "▶ Fraud" : "◀ Safe"}
         </span>
       </div>
-      <p class="shap-explanation-text">${item.display || "Influences machine learning classification confidence."}</p>
-      <div class="shap-bar-bg">
-        <div class="shap-bar-fill ${isIncrease ? "increases" : "decreases"}" style="width: ${barWidth}%"></div>
-      </div>
     `;
-    DOM.shapGrid.appendChild(card);
+    DOM.shapGrid.appendChild(row);
   });
 }
 
@@ -674,6 +834,9 @@ function renderLedgerFeatures() {
  * Initialize Sandbox Sliders for "What-If" Live Analysis
  */
 function initSandboxSliders() {
+  if (!DOM.simSentTxs || !DOM.simLifespan || !DOM.simInterval || !DOM.simBalance || !DOM.simErc20Missing) {
+    return;
+  }
   const updateSim = () => {
     const sentTxs = Number(DOM.simSentTxs.value);
     const lifespan = Number(DOM.simLifespan.value);
@@ -706,7 +869,7 @@ function initSandboxSliders() {
     const isH = score >= 70;
     const isM = score >= 30 && score < 70;
 
-    DOM.simScoreDisplay.style.color = isH ? "#f87171" : isM ? "#fbbf24" : "#34d399";
+    DOM.simScoreDisplay.style.color = isH ? "#dc2626" : isM ? "#d97706" : "#059669";
     DOM.simBadgeDisplay.className = `status-seal-stamp ${isH ? "danger" : isM ? "warning" : "success"}`;
     DOM.simBadgeDisplay.textContent = isH ? "PREDICTED: FRAUD" : isM ? "PREDICTED: SUSPICIOUS" : "PREDICTED: LEGITIMATE";
     DOM.simRecDisplay.textContent = isH ? "AVOID TRANSACTION" : isM ? "PROCEED WITH CAUTION" : "PROCEED";
@@ -721,6 +884,7 @@ function initSandboxSliders() {
 }
 
 function populateSandboxFromAnalysis(data) {
+  if (!DOM.simSentTxs) return;
   const f = data.features_used || {};
   if (f["Sent tnx"] !== undefined) DOM.simSentTxs.value = Math.min(2000, f["Sent tnx"]);
   if (f["Time Diff between first and last (Mins)"] !== undefined) DOM.simLifespan.value = Math.min(100000, f["Time Diff between first and last (Mins)"]);
@@ -731,25 +895,72 @@ function populateSandboxFromAnalysis(data) {
   DOM.simSentTxs.dispatchEvent(new Event("input"));
 }
 
+function createOnChainFeedRow(alert) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td class="address-cell">
+      <a href="https://sepolia.etherscan.io/address/${alert.wallet}" target="_blank" rel="noopener noreferrer" class="ledger-ext-link" title="${alert.wallet}">
+        ${truncate(alert.wallet, 18)} ${EXTERNAL_LINK_SVG}
+      </a>
+    </td>
+    <td><span class="chip-tag danger">${Number(alert.riskScore).toFixed(0)} / 100</span></td>
+    <td><code>${alert.category}</code></td>
+    <td>${alert.formattedDate}</td>
+    <td>
+      <a href="https://sepolia.etherscan.io/tx/${alert.txHash}" target="_blank" rel="noopener noreferrer" class="ledger-ext-link" title="View on Sepolia Etherscan">
+        ${truncate(alert.txHash, 14)} ${EXTERNAL_LINK_SVG}
+      </a>
+    </td>
+    <td><span class="status-pill-violet">LOGGED ON-CHAIN</span></td>
+  `;
+  return tr;
+}
+
+function prependOnChainFeedEntry(data) {
+  if (!data || !data.blockchain || !data.blockchain.transaction_hash) return;
+  const txHash = data.blockchain.transaction_hash;
+
+  const entry = {
+    wallet: data.wallet,
+    riskScore: data.risk_score,
+    category: `ML:${(data.prediction || "fraud").toLowerCase()} prob=${Number(data.fraud_probability || 0).toFixed(4)} level=${(data.risk_level || "high").toLowerCase()}`,
+    formattedDate: new Date().toUTCString().replace("GMT", "UTC"),
+    txHash
+  };
+
+  try {
+    const existing = JSON.parse(localStorage.getItem("defi_onchain_logs") || "[]");
+    if (!existing.some((item) => item.txHash === txHash)) {
+      existing.unshift(entry);
+      localStorage.setItem("defi_onchain_logs", JSON.stringify(existing.slice(0, 20)));
+    }
+  } catch {}
+
+  const tableBody = document.getElementById("onChainTableBody");
+  if (!tableBody) return;
+  if (tableBody.querySelector(`a[href*="${txHash}"]`)) return;
+  tableBody.prepend(createOnChainFeedRow(entry));
+}
+
 /**
- * On-Chain Sepolia Registry Table Initialization
+ * On-Chain FraudLogger Feed Initialization
  */
 function initOnChainTable() {
   const tableBody = document.getElementById("onChainTableBody");
   if (!tableBody || !window.ON_CHAIN_REGISTRY_FIXTURES) return;
 
+  let persistedLogs = [];
+  try {
+    persistedLogs = JSON.parse(localStorage.getItem("defi_onchain_logs") || "[]");
+  } catch {}
+
+  const combined = [...persistedLogs, ...window.ON_CHAIN_REGISTRY_FIXTURES];
+  const seen = new Set();
   tableBody.innerHTML = "";
-  window.ON_CHAIN_REGISTRY_FIXTURES.forEach((alert) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td class="address-cell">${alert.wallet}</td>
-      <td><span class="chip-tag danger">${alert.riskScore} / 100</span></td>
-      <td><code>${alert.category}</code></td>
-      <td>${alert.formattedDate}</td>
-      <td><a href="https://sepolia.etherscan.io/tx/${alert.txHash}" target="_blank" class="tx-link">${truncate(alert.txHash, 14)} ↗</a></td>
-      <td><span class="chip-tag success">${alert.status}</span></td>
-    `;
-    tableBody.appendChild(tr);
+  combined.forEach((alert) => {
+    if (seen.has(alert.txHash)) return;
+    seen.add(alert.txHash);
+    tableBody.appendChild(createOnChainFeedRow(alert));
   });
 }
 

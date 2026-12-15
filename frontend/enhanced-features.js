@@ -256,38 +256,45 @@ class AnalyticsDashboard {
 
   updateAnalyticsDisplay() {
     const analytics = EnhancedState.analytics;
-    
-    // Update metrics
+    const riskRate = analytics.totalScans > 0
+      ? Math.round((analytics.highRiskFound / analytics.totalScans) * 100) + '%'
+      : '0%';
+
+    // Update both modal metrics and inline onchain.html metrics
     const elements = {
       totalScansMetric: analytics.totalScans.toLocaleString(),
       highRiskMetric: analytics.highRiskFound.toLocaleString(),
       averageScoreMetric: analytics.averageScore.toFixed(1),
-      riskRateMetric: analytics.totalScans > 0 ? 
-        Math.round((analytics.highRiskFound / analytics.totalScans) * 100) + '%' : '0%'
+      riskRateMetric: riskRate,
+      inlineTotalScansMetric: analytics.totalScans.toLocaleString(),
+      inlineHighRiskMetric: analytics.highRiskFound.toLocaleString(),
+      inlineAverageScoreMetric: analytics.averageScore.toFixed(1),
+      inlineRiskRateMetric: riskRate
     };
-    
+
     Object.entries(elements).forEach(([id, value]) => {
       const element = document.getElementById(id);
       if (element) element.textContent = value;
     });
-    
-    // Update recent scans list
+
+    // Update recent scans lists
     this.updateRecentScansList();
   }
 
   updateRecentScansList() {
-    const list = document.getElementById('recentScansList');
-    if (!list) return;
-    
     const recentScans = EnhancedState.analytics.recentScans.slice(0, 10);
-    
-    list.innerHTML = recentScans.map(scan => `
+    const html = recentScans.map(scan => `
       <div class="recent-scan-item">
         <div class="scan-address">${this.truncateAddress(scan.address)}</div>
         <div class="scan-score risk-${scan.level.toLowerCase()}">${scan.score.toFixed(1)}</div>
         <div class="scan-time">${this.formatTime(scan.timestamp)}</div>
       </div>
     `).join('') || '<div class="no-scans">No scans yet</div>';
+
+    ['recentScansList', 'inlineRecentScansList'].forEach(id => {
+      const list = document.getElementById(id);
+      if (list) list.innerHTML = html;
+    });
   }
 
   truncateAddress(address) {
@@ -554,6 +561,12 @@ class BulkAnalysisManager {
 
   init() {
     this.addBulkAnalysisButton();
+    const inlineRunBtn = document.getElementById('inlineBulkRunBtn');
+    if (inlineRunBtn) {
+      inlineRunBtn.addEventListener('click', () => {
+        this.processBulkAnalysis('inlineBulkAddressList', 'inlineBulkResults');
+      });
+    }
   }
 
   addBulkAnalysisButton() {
@@ -603,9 +616,9 @@ class BulkAnalysisManager {
     document.body.appendChild(modal);
   }
 
-  async processBulkAnalysis() {
-    const textarea = document.getElementById('bulkAddressList');
-    const resultsDiv = document.getElementById('bulkResults');
+  async processBulkAnalysis(inputId = 'bulkAddressList', resultsId = 'bulkResults') {
+    const textarea = document.getElementById(inputId);
+    const resultsDiv = document.getElementById(resultsId);
     
     if (!textarea || !resultsDiv) return;
     
@@ -751,6 +764,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initialize enhanced features after DOM is ready
   notificationManager = new NotificationManager();
   analyticsManager = new AnalyticsDashboard();
+  analyticsManager.updateAnalyticsDisplay();
   realtimeManager = new RealtimeManager();
   uiEnhancements = new UIEnhancements();
   bulkAnalysisManager = new BulkAnalysisManager();

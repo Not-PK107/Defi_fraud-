@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>What-If Simulation Lab | Aegis</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="enhanced-styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
+  <meta name="theme-color" content="#2563eb">
+</head>
+<body data-page="sandbox">
+
+  <div class="top-backdrop-zone">
+    <header class="header-nav">
+      <div class="container nav-wrapper">
+        <a href="index.html" class="brand-crest" data-nav-preserve>
+          <div class="crest-icon-box">◈</div>
+          <div class="brand-text">
+            <h1>Aegis</h1>
+            <span>Wallet Risk Intelligence</span>
+          </div>
+        </a>
+
+        <nav class="main-nav-links" aria-label="Primary Views">
+          <a href="index.html" class="nav-link-tab" data-nav="scanner" data-nav-preserve>Scanner</a>
+          <a href="forensics.html" class="nav-link-tab" data-nav="forensics" data-nav-preserve>SHAP &amp; Features</a>
+          <a href="sandbox.html" class="nav-link-tab active" data-nav="sandbox" data-nav-preserve>What-If Lab</a>
+          <a href="onchain.html" class="nav-link-tab" data-nav="onchain" data-nav-preserve>On-Chain &amp; Batch</a>
+        </nav>
+
+        <div class="nav-meta">
+          <div class="network-badge">
+            <span class="pulse-dot" id="apiStatusDot"></span>
+            <span>Sepolia Testnet &amp; AI Engine</span>
+          </div>
+          <div class="nav-actions">
+            <button class="btn-icon" id="compareBtn" title="Compare Wallets Side-by-Side">⚖</button>
+            <button class="btn-icon" id="themeToggleBtn" title="Toggle Theme">🌙</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="subpage-header">
+        <div class="subpage-banner">
+          <div class="subpage-title-block">
+            <h2>What-If Simulation Sandbox</h2>
+            <p>Isolate behavioral shifts across transaction cadence, lifespan, ETH balance, and ERC-20 token activity.</p>
+          </div>
+          <div class="active-wallet-bar">
+            <div class="wallet-pill-readonly" id="activeWalletPill">
+              <span style="color:var(--text-muted);">SEEDED FROM:</span>
+              <span id="activeWalletDisplay">Default Baseline</span>
+            </div>
+            <button class="btn-classic-outline" id="openCompareInlineBtn">⚖ Compare Profiles</button>
+            <a href="index.html" class="btn-classic-outline" data-nav-preserve>← Back to Scanner</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive "What-If" Simulation Sandbox -->
+      <section class="sandbox-section">
+        <div class="sandbox-card">
+          <div class="card-header-classic">
+            <h2><span>🧪</span> Behavioral Sensitivity Controls</h2>
+            <span class="card-badge">Interactive Heuristic Lab</span>
+          </div>
+          <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:1.35rem;">
+            Adjust the 5 primary behavioral levers below to simulate how changes in transaction velocity, lifespan, and token history impact the estimated fraud index in real time.
+          </p>
+
+          <div class="sandbox-grid">
+            <div class="sandbox-controls-panel">
+              <div class="slider-group">
+                <div class="slider-header">
+                  <span class="slider-label">Sent Transactions</span>
+                  <span class="slider-value-badge" id="simSentTxsVal">150</span>
+                </div>
+                <input type="range" id="simSentTxs" class="classic-slider" min="0" max="2000" step="5" value="150">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <span class="slider-label">Wallet Lifespan (Elapsed Mins)</span>
+                  <span class="slider-value-badge" id="simLifespanVal">340 mins</span>
+                </div>
+                <input type="range" id="simLifespan" class="classic-slider" min="10" max="100000" step="50" value="340">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <span class="slider-label">Avg Interval Between Sent Txs</span>
+                  <span class="slider-value-badge" id="simIntervalVal">2.5 mins</span>
+                </div>
+                <input type="range" id="simInterval" class="classic-slider" min="0.5" max="180" step="0.5" value="2.5">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <span class="slider-label">Current ETH Balance</span>
+                  <span class="slider-value-badge" id="simBalanceVal">1.08 ETH</span>
+                </div>
+                <input type="range" id="simBalance" class="classic-slider" min="0" max="500" step="0.5" value="1.08">
+              </div>
+
+              <div class="slider-group" style="display:flex; justify-content:space-between; align-items:center; gap:1rem;">
+                <div>
+                  <div class="slider-label">Zero ERC-20 Token History (Burner Flag)</div>
+                  <div style="font-size:0.74rem; color:var(--text-muted);">Indicator of disposable phishing or drain wallets</div>
+                </div>
+                <div style="display:flex; align-items:center; gap:0.55rem;">
+                  <span class="slider-value-badge" id="simErc20MissingVal">1 (Zero Tokens)</span>
+                  <input type="checkbox" id="simErc20Missing" checked style="width:18px; height:18px; accent-color:var(--cobalt-600); cursor:pointer;">
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Estimated Output -->
+            <div class="sandbox-preview-panel">
+              <span style="font-family:var(--font-display); font-size:0.72rem; font-weight:700; letter-spacing:0.12em; color:var(--text-muted); text-transform:uppercase;">
+                Simulated ML Risk Index
+              </span>
+              <div class="sim-score-box">
+                <div class="sim-score-num" id="simScoreDisplay">98.5</div>
+              </div>
+              <div class="status-seal-stamp danger" id="simBadgeDisplay" style="margin-bottom:0.85rem;">
+                PREDICTED: FRAUD
+              </div>
+              <div style="font-size:0.84rem; color:var(--text-secondary);">
+                Recommended Action: <strong id="simRecDisplay" style="color:var(--text-primary);">AVOID TRANSACTION</strong>
+              </div>
+              <div style="margin-top:1.5rem; width:100%; max-width:260px;">
+                <button class="btn-classic-outline" id="sandboxResetBtn" style="width:100%;">↺ Reset to Baseline</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: SIDE-BY-SIDE WALLET COMPARISON -->
+  <div class="modal-backdrop" id="compareModal">
+    <div class="modal-dialog" style="max-width:800px;">
+      <button class="modal-close-btn" id="closeCompareModalBtn">✕</button>
+      <div class="card-header-classic">
+        <h2><span>⚖</span> Side-by-Side Forensic Comparison</h2>
+        <span class="card-badge">Fraud vs. Verified Clean</span>
+      </div>
+      <div id="compareContent" style="margin-top:1rem;"></div>
+    </div>
+  </div>
+
+  <footer class="footer-classic">
+    <div class="container footer-content">
+      <div class="footer-crest">◈ Aegis · Wallet Risk Intelligence</div>
+      <p>Interactive What-If Behavioral Sensitivity Simulator.</p>
+    </div>
+  </footer>
+
+  <script src="sample_data.js"></script>
+  <script src="app.js"></script>
+  <script src="enhanced-features.js"></script>
+</body>
+</html>
